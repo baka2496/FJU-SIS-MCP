@@ -383,8 +383,20 @@ class ExtendedFeaturesTests(unittest.TestCase):
                 self.assertIn(b"UploadFiles[0].uploadFile", body)
                 return HttpResponse(200, {"content-type": "application/json"}, b'{"statusCode":200,"result":{"leaveApplySn":999}}')
             if method == "GET" and url.endswith("/StuLeave/999/SelCou"):
-                return HttpResponse(200, {"content-type": "application/json"}, b'{"statusCode":200,"result":[{"jonCouSn":1,"tchNo":123}]}')
+                return HttpResponse(200, {"content-type": "application/json"}, json.dumps({
+                    "statusCode": 200,
+                    "result": [{
+                        "jonCouSn": 1, "avaCouSn": 2, "hy": 114, "ht": 2, "scoTyp": 100, "period": 0,
+                        "tchNo": "123", "canLeave": True, "couCna": "物理",
+                        "couDates": [{"couDate": "2026-11-25T00:00:00", "canLeave": True}],
+                        "seqTims": [{"seqTimSn": 10, "sectNo": 2, "couDate": None}],
+                    }],
+                }).encode())
             if method == "POST" and url.endswith("/StuLeave/999/SelCou"):
+                sent_body = json.loads(body.decode("utf-8"))
+                self.assertIsInstance(sent_body, list)
+                self.assertEqual(sent_body[0]["couDates"], ["2026-11-25T00:00:00"])
+                self.assertEqual(sent_body[0]["seqTims"][0]["couDate"], "2026-11-25T00:00:00")
                 return HttpResponse(200, {"content-type": "application/json"}, b'{"statusCode":200,"result":true}')
             if url.endswith("/StuLeave/999/LeaveAlert"):
                 return HttpResponse(200, {"content-type": "application/json"}, b'{"statusCode":200,"result":[]}')

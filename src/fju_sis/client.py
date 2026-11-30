@@ -759,11 +759,38 @@ class SisClient:
                         if c.get("tchNo") not in (None, 0, "0", "")
                         and (c.get("canLeave") is True if "canLeave" in c else True)
                     ]
-                    if valid:
+                    payload_list = []
+                    for c in valid:
+                        raw_dates = c.get("couDates") or []
+                        dates = [
+                            (d.get("couDate") if isinstance(d, dict) else d)
+                            for d in raw_dates
+                            if (not isinstance(d, dict)) or d.get("canLeave", True)
+                        ]
+                        dates = [d for d in dates if d]
+                        lseq = c.get("leaveSeqTims") or []
+                        seq_items = []
+                        for dt in dates:
+                            matched = [x for x in lseq if isinstance(x, dict) and x.get("couDate") == dt]
+                            if not matched:
+                                matched = [{**x, "couDate": dt} for x in (c.get("seqTims") or []) if isinstance(x, dict)]
+                            seq_items.extend(matched)
+                        payload_list.append({
+                            "jonCouSn": c.get("jonCouSn"),
+                            "avaCouSn": c.get("avaCouSn"),
+                            "hy": c.get("hy", hy),
+                            "ht": c.get("ht", ht),
+                            "scoTyp": c.get("scoTyp", 100),
+                            "period": c.get("period", 0),
+                            "tchNo": c.get("tchNo"),
+                            "couDates": dates,
+                            "seqTims": seq_items,
+                        })
+                    if payload_list:
                         self._request_json(
                             "POST",
                             f"/StuLeave/{sn}/SelCou",
-                            json_body={"leaveSelCou": valid},
+                            json_body=payload_list,
                             base_url=self.leave_base_url,
                         )
                         selected_courses = valid
