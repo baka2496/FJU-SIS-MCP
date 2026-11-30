@@ -381,6 +381,7 @@ class ExtendedFeaturesTests(unittest.TestCase):
                 return HttpResponse(200, {"content-type": "application/json"}, b'{"statusCode":200,"result":{"phoneNumber":"0900000000","emailAccount":"a@example.com"}}')
             if method == "POST" and url.endswith("/StuLeave"):
                 self.assertIn(b"UploadFiles[0].uploadFile", body)
+                self.assertIn(b'name="leaveKind"\r\n\r\n1\r\n', body)
                 return HttpResponse(200, {"content-type": "application/json"}, b'{"statusCode":200,"result":{"leaveApplySn":999}}')
             if method == "GET" and url.endswith("/StuLeave/999/SelCou"):
                 return HttpResponse(200, {"content-type": "application/json"}, json.dumps({

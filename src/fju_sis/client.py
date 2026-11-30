@@ -677,7 +677,7 @@ class SisClient:
         reason: str = "",
         hy: int | str | None = None,
         ht: int | str | None = None,
-        leave_kind: int = 10,
+        leave_kind: int = 1,
         phone: str = "",
         email: str = "",
         attachments: list[str | Path] | None = None,

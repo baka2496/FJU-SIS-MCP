@@ -373,7 +373,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lv_dr.add_argument("--begin-section", required=True, help="開始節次（例如 1 或 D1）")
     p_lv_dr.add_argument("--end-section", required=True, help="結束節次（例如 2 或 D2）")
     p_lv_dr.add_argument("--reason", default="", help="請假事由")
-    p_lv_dr.add_argument("--leave-kind", type=int, default=10, help="請假性質代碼（10=一般請假，20=考試請假）")
+    p_lv_dr.add_argument("--leave-kind", type=int, default=1, help="請假性質代碼（1=一般請假，20=考試請假）")
     p_lv_dr.add_argument("--phone", default="")
     p_lv_dr.add_argument("--email", default="")
     p_lv_dr.add_argument("--file", action="append", default=[], help="佐證文件路徑（pdf/jpg/png，<=2MB，可重複帶入）")
