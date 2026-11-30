@@ -410,7 +410,23 @@ class ExtendedFeaturesTests(unittest.TestCase):
             self.assertTrue(res["draft_only"])
             self.assertEqual(res["selected_courses"], 1)
             self.assertEqual(res["attachments"], 1)
+            self.assertEqual(res["portal_url"], "https://sis.fju.edu.tw/#/leave/leaveList")
             self.assertFalse(any("/Confirm" in u for _, u in calls))
+
+    def test_resolve_section_maps_period_numbers_and_clock_times_accurately(self):
+        client = SisClient(store=self._session())
+        fju_sections = [
+            {"sectNo": 1, "sectionNo": "01", "sectionCna": "D0", "sectionStartTime": "07:10", "sectionEndTime": "08:00"},
+            {"sectNo": 7, "sectionNo": "07", "sectionCna": "D5", "sectionStartTime": "13:40", "sectionEndTime": "14:30"},
+            {"sectNo": 8, "sectionNo": "08", "sectionCna": "D6", "sectionStartTime": "14:40", "sectionEndTime": "15:30"},
+            {"sectNo": 9, "sectionNo": "09", "sectionCna": "D7", "sectionStartTime": "15:40", "sectionEndTime": "16:30"},
+            {"sectNo": 10, "sectionNo": "10", "sectionCna": "D8", "sectionStartTime": "16:40", "sectionEndTime": "17:30"},
+        ]
+        # Period "7" must map to D7 (sectNo=9), NOT sectNo=7 (D5)!
+        self.assertEqual(client._resolve_section("7", fju_sections), 9)
+        self.assertEqual(client._resolve_section("第8節", fju_sections), 10)
+        self.assertEqual(client._resolve_section("15:40", fju_sections), 9)
+        self.assertEqual(client._resolve_section("17:30", fju_sections), 10)
 
 
 if __name__ == "__main__":

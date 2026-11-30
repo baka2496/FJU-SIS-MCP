@@ -638,16 +638,32 @@ class SisClient:
         raise SisError(f"找不到假別「{leave_type}」。可用假別：{available or '無'}")
 
     def _resolve_section(self, section: str | int, sections: list[dict[str, Any]]) -> int:
-        target = str(section).strip().upper()
+        raw = str(section).strip().upper()
+        # 1) Support clock time such as "15:40" or "17:30" directly
+        tm = re.fullmatch(r"(\d{1,2}):(\d{2})", raw)
+        if tm:
+            hhmm = f"{int(tm.group(1)):02d}:{int(tm.group(2)):02d}"
+            for item in sections:
+                start = str(item.get("sectionStartTime") or "").strip()
+                end = str(item.get("sectionEndTime") or "").strip()
+                if start and end and start <= hhmm <= end:
+                    return int(item["sectNo"])
+        # 2) Strip Chinese wrapper like "第7節" -> "7"
+        cleaned = re.sub(r"^第|節$", "", raw).strip()
+        # 3) Exact match on display label (D0..D8, DN, E0..E4) first, or "D<n>" for numeric class period "1".."8"
+        candidates = [cleaned]
+        if cleaned.isdigit():
+            candidates.append(f"D{cleaned}")
+        for cand in candidates:
+            for item in sections:
+                if str(item.get("sectionCna") or "").strip().upper() == cand:
+                    return int(item["sectNo"])
+        # 4) Fallback to sectionNo / sectNo
         for item in sections:
-            if (
-                str(item.get("sectNo")) == target
-                or str(item.get("sectionNo") or "").strip().upper() == target
-                or str(item.get("sectionCna") or "").strip().upper() == target
-            ):
+            if str(item.get("sectionNo") or "").strip().upper() == cleaned or str(item.get("sectNo")) == cleaned:
                 return int(item["sectNo"])
-        if target.isdigit():
-            return int(target)
+        if cleaned.isdigit():
+            return int(cleaned)
         raise SisError(f"找不到節次「{section}」。")
 
     def create_leave_draft(
@@ -738,7 +754,11 @@ class SisClient:
             try:
                 avail = self._request_json("GET", f"/StuLeave/{sn}/SelCou", base_url=self.leave_base_url)
                 if isinstance(avail, list):
-                    valid = [c for c in avail if c.get("tchNo") not in (None, 0, "0", "")]
+                    valid = [
+                        c for c in avail
+                        if c.get("tchNo") not in (None, 0, "0", "")
+                        and (c.get("canLeave") is True if "canLeave" in c else True)
+                    ]
                     if valid:
                         self._request_json(
                             "POST",
@@ -754,6 +774,7 @@ class SisClient:
             alerts = self._request_json("GET", f"/StuLeave/{sn}/LeaveAlert", base_url=self.leave_base_url)
         except SisError:
             alerts = []
+        sect_labels = {int(s["sectNo"]): str(s.get("sectionCna") or s["sectNo"]) for s in sections if "sectNo" in s}
         return {
             "leaveApplySn": sn,
             "submitted": False,
@@ -766,10 +787,14 @@ class SisClient:
             "endDate": end_date,
             "beginSectNo": b_sect,
             "endSectNo": e_sect,
+            "beginSectLabel": sect_labels.get(b_sect, str(b_sect)),
+            "endSectLabel": sect_labels.get(e_sect, str(e_sect)),
             "attachments": len(upload_files),
             "selected_courses": len(selected_courses),
+            "selected_course_names": [str(c.get("couCna") or c.get("couCNa") or "") for c in selected_courses if c.get("couCna") or c.get("couCNa")],
             "alerts": alerts,
-            "portal_url": f"https://sis.fju.edu.tw/#/leave/leaveListUpdate/{sn}",
+            # Deep links with numeric sn render blank in FJU SPA; always link to the leave list page.
+            "portal_url": "https://sis.fju.edu.tw/#/leave/leaveList",
         }
 
     def confirm_leave(self, leave_apply_sn: int | str) -> Any:
