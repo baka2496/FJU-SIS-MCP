@@ -21,6 +21,15 @@ API_BASE = "https://travellerlink.fju.edu.tw"
 LEAVE_API_BASE = "https://explorelink.fju.edu.tw/stuLeave/api"
 SYSTEM_SN = 31
 DEFAULT_LCID = 1028
+# 課程查詢頁的「課程類別」：100 = 學期課程。學校網頁會帶這個參數；2026-12-19 發現不帶就一律回 0 筆。
+SCO_TYP_SEMESTER = "100"
+# 通識領域（學校查詢頁的必填欄位）
+GEN_EDU_GROUPS = {
+    "NT": "自然與科技領域",
+    "PT": "人文藝術領域",
+    "ST": "社會科學領域",
+    "DT": "永續素養領域",
+}
 DEFAULT_TIMEOUT = 30
 LEAVE_ALLOWED_EXTS = {".pdf", ".jpg", ".jpeg", ".gif", ".png"}
 LEAVE_MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -541,9 +550,12 @@ class SisClient:
             hy = cur_hy if hy is None else hy
             ht = cur_ht if ht is None else ht
         if general_edu:
+            if not gdpt_group:
+                return self._search_gen_edu_all_groups(hy=hy, ht=ht, page=page, page_size=page_size, lcid=lcid)
             params: dict[str, Any] = {
                 "Hy": str(hy),
                 "Ht": str(ht),
+                "ScoTyp": SCO_TYP_SEMESTER,
                 "GDptGroup": gdpt_group,
                 "Lcid": str(lcid),
                 "PageNumber": str(page),
@@ -554,19 +566,52 @@ class SisClient:
             params = {
                 "Hy": str(hy),
                 "Ht": str(ht),
+                "ScoTyp": SCO_TYP_SEMESTER,
                 "CouCna": keyword,
                 "TchCna": teacher,
                 "lcid": str(lcid),
-                "page": str(page),
                 "rowsPerPage": str(page_size),
                 "pageNumber": str(page),
                 "pageSize": str(page_size),
             }
             path = "/FjuCourse/api/CourseStudent/CourseStudentQueryByBasics"
         result = self._request_json("GET", path, params=params)
-        if isinstance(result, dict):
-            return result
-        return {"result": result if isinstance(result, list) else []}
+        if not isinstance(result, dict):
+            result = {"result": result if isinstance(result, list) else []}
+        # 學校回傳的課程資料沒有學年期欄位，補上查詢用的學年期，回覆時才知道是哪學期的課。
+        result["hy"], result["ht"] = int(hy), int(ht)
+        for item in result.get("result") or []:
+            if isinstance(item, dict):
+                item.setdefault("hy", int(hy))
+                item.setdefault("ht", int(ht))
+        return result
+
+    def _search_gen_edu_all_groups(
+        self, *, hy: int | str, ht: int | str, page: int, page_size: int, lcid: int
+    ) -> dict[str, Any]:
+        """The school page requires a gen-ed field (GDptGroup); without one the API
+        returns every course in the school, not just gen-ed. So ask each field and merge."""
+        merged: list[dict[str, Any]] = []
+        groups: list[dict[str, Any]] = []
+        total = 0
+        for code, label in GEN_EDU_GROUPS.items():
+            res = self.search_courses(
+                hy=hy, ht=ht, general_edu=True, gdpt_group=code, page=page, page_size=page_size, lcid=lcid
+            )
+            items = [dict(item, gDptGroup=code, gDptGroupCNa=label) for item in (res.get("result") or [])]
+            count = int(res.get("totalItemCount") or len(items))
+            total += count
+            groups.append({"gDptGroup": code, "gDptGroupCNa": label, "totalItemCount": count})
+            merged.extend(items)
+        return {
+            "hy": int(hy),
+            "ht": int(ht),
+            "totalItemCount": total,
+            "pageNumber": page,
+            "pageSize": page_size,
+            "groups": groups,
+            "result": merged,
+        }
 
     # --- Student Leave System (explorelink.fju.edu.tw/stuLeave/api) ---
 

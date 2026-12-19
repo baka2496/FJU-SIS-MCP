@@ -90,6 +90,11 @@ TOOLS: list[dict[str, Any]] = [
                 "keyword": {"type": "string", "description": "Course title keyword"},
                 "teacher": {"type": "string", "description": "Instructor name keyword"},
                 "general_edu": {"type": "boolean", "description": "Search general education courses"},
+                "gdpt_group": {
+                    "type": "string",
+                    "enum": ["NT", "PT", "ST", "DT"],
+                    "description": "Gen-ed field with general_edu: NT science/tech, PT humanities/arts, ST social sciences, DT sustainability. Omit to search all four.",
+                },
                 "page": {"type": "integer"},
                 "page_size": {"type": "integer"},
             },
@@ -170,6 +175,7 @@ def _call_tool(client: SisClient, name: str, arguments: dict[str, Any]) -> dict[
                 keyword=arguments.get("keyword"),
                 teacher=arguments.get("teacher"),
                 general_edu=bool(arguments.get("general_edu", False)),
+                gdpt_group=arguments.get("gdpt_group"),
                 page=int(arguments.get("page") or 1),
                 page_size=int(arguments.get("page_size") or 20),
             )

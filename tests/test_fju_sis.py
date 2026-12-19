@@ -237,7 +237,7 @@ class CliAndMcpTests(unittest.TestCase):
                     {"content-type": "application/json"},
                     json.dumps({
                         "statusCode": 200,
-                        "result": [{"hy": 114, "htPeriod": 1, "couCNa": "相對論", "credit": 3, "scoreDisplay": "92", "reqSelCNa": "必修"}],
+                        "result": [{"hy": 114, "htPeriod": 1, "couCNa": "虛構課程丙", "credit": 3, "scoreDisplay": "92", "reqSelCNa": "必修"}],
                     }).encode(),
                 )
             if "GetAllRecordList" in url:
@@ -342,23 +342,70 @@ class ExtendedFeaturesTests(unittest.TestCase):
                 return HttpResponse(
                     200,
                     {"content-type": "application/json"},
-                    json.dumps({"statusCode": 200, "result": {"totalItemCount": 1, "result": [{"couCNa": "相對論", "tchCNa": "王老師"}]}}).encode(),
+                    json.dumps({"statusCode": 200, "result": {"totalItemCount": 1, "result": [{"couCNa": "虛構課程甲", "tchCNa": "測試老師"}]}}).encode(),
                 )
             if "CourseStudentQueryByGDPT" in url:
                 return HttpResponse(
                     200,
                     {"content-type": "application/json"},
-                    json.dumps({"statusCode": 200, "result": {"totalItemCount": 1, "result": [{"couCNa": "人文通識"}]}}).encode(),
+                    json.dumps({"statusCode": 200, "result": {"totalItemCount": 1, "result": [{"couCNa": "虛構通識乙"}]}}).encode(),
                 )
             raise AssertionError(url)
 
         client = SisClient(store=self._session(), transport=transport)
         reg = client.get_registration_status()
         self.assertEqual(reg["registerStatus"], 1)
-        c1 = client.search_courses(hy=114, ht=2, keyword="相對論")
-        self.assertEqual(c1["result"][0]["couCNa"], "相對論")
+        c1 = client.search_courses(hy=114, ht=2, keyword="虛構課程甲")
+        self.assertEqual(c1["result"][0]["couCNa"], "虛構課程甲")
         c2 = client.search_courses(hy=114, ht=2, general_edu=True)
-        self.assertEqual(c2["result"][0]["couCNa"], "人文通識")
+        self.assertEqual(c2["result"][0]["couCNa"], "虛構通識乙")
+
+    def test_course_search_sends_scotyp_and_gen_edu_asks_each_field(self):
+        """Without ScoTyp=100 the school API returns 0 courses (found 2026-12-19); without
+        GDptGroup the gen-ed API returns every course, so each field is asked separately."""
+        from urllib.parse import parse_qs, urlparse
+
+        seen = []
+
+        def transport(method, url, headers, body, timeout):
+            q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+            seen.append((urlparse(url).path, q))
+            if q.get("ScoTyp") != "100":
+                rows = []
+            elif "CourseStudentQueryByBasics" in url:
+                rows = [{"couCNa": "虛構課程甲", "tchCNa": "測試老師"}] if q.get("CouCna") == "虛構課程甲" else []
+            elif "CourseStudentQueryByGDPT" in url:
+                assert q.get("GDptGroup"), "gen-ed search must name a field"
+                rows = [{"couCNa": f"虛構通識-{q['GDptGroup']}"}]
+            else:
+                raise AssertionError(url)
+            payload = {"statusCode": 200, "result": {"totalItemCount": len(rows), "result": rows}}
+            return HttpResponse(200, {"content-type": "application/json"}, json.dumps(payload).encode())
+
+        client = SisClient(store=self._session(), transport=transport)
+        found = client.search_courses(hy=115, ht=1, keyword="虛構課程甲")
+        self.assertEqual(found["totalItemCount"], 1)
+        self.assertEqual(found["result"][0]["couCNa"], "虛構課程甲")
+        self.assertEqual(seen[-1][1]["ScoTyp"], "100")
+        self.assertEqual(seen[-1][1]["Hy"], "115")
+        self.assertEqual(seen[-1][1]["Ht"], "1")
+        # the school omits the semester on each course; it is filled in from the query
+        self.assertEqual((found["result"][0]["hy"], found["result"][0]["ht"]), (115, 1))
+
+        seen.clear()
+        gen = client.search_courses(hy=115, ht=2, general_edu=True)
+        self.assertEqual(sorted(q["GDptGroup"] for _, q in seen), ["DT", "NT", "PT", "ST"])
+        self.assertEqual(gen["totalItemCount"], 4)
+        self.assertEqual({g["gDptGroup"] for g in gen["groups"]}, {"NT", "PT", "ST", "DT"})
+        nt = next(c for c in gen["result"] if c["gDptGroup"] == "NT")
+        self.assertEqual(nt["couCNa"], "虛構通識-NT")
+        self.assertEqual(nt["gDptGroupCNa"], "自然與科技領域")
+        self.assertEqual((gen["hy"], gen["ht"], nt["hy"], nt["ht"]), (115, 2, 115, 2))
+
+        seen.clear()
+        one = client.search_courses(hy=115, ht=2, general_edu=True, gdpt_group="PT")
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(one["result"][0]["couCNa"], "虛構通識-PT")
 
     def test_leave_draft_never_calls_confirm_and_uploads_attachment(self):
         calls = []
