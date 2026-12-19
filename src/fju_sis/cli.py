@@ -200,6 +200,8 @@ def cmd_courses(args: argparse.Namespace, client: SisClient) -> int:
         tch = c.get("tchCNa") or ""
         credit = c.get("credit") or ""
         dpt = c.get("avaDptCNa") or c.get("gDptCNa") or ""
+        if c.get("gDptGroupCNa"):
+            dpt = f"{c['gDptGroupCNa']}｜{dpt}" if dpt else c["gDptGroupCNa"]
         print(f"{c.get('hy', '')}-{c.get('ht', '')}｜{name}｜{tch}｜{credit}學分｜{dpt}")
     return 0
 
@@ -345,7 +347,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cou.add_argument("--keyword", help="課程名稱關鍵字")
     p_cou.add_argument("--teacher", help="教師姓名關鍵字")
     p_cou.add_argument("--gen-edu", action="store_true", help="改查通識課程")
-    p_cou.add_argument("--gdpt-group", help="通識領域代碼（搭配 --gen-edu）")
+    p_cou.add_argument("--gdpt-group", choices=["NT", "PT", "ST", "DT"], help="通識領域（搭配 --gen-edu）：NT 自然與科技、PT 人文藝術、ST 社會科學、DT 永續素養；不填就四個領域都查")
     p_cou.add_argument("--page", type=int, default=1)
     p_cou.add_argument("--page-size", type=int, default=20)
     p_cou.add_argument("--json", action="store_true")
